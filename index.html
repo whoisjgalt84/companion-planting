@@ -1,0 +1,167 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Companion Planting — Christian & Vesper</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0f172a">
+<style>
+  html, body { margin:0; padding:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background:#f8fafc; }
+  header { position: sticky; top:0; background:#0f172a; color:#fff; padding:16px; z-index:10; }
+  h1 { font-size:18px; margin:0 0 6px 0; }
+  .sub { font-size:12px; opacity:.8; }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  input[type="search"] { flex:1; padding:12px; font-size:16px; border-radius:10px; border:1px solid #cbd5e1; outline:none; }
+  .toggle { display:flex; align-items:center; gap:6px; background:#0b1226; border:1px solid #1e293b; border-radius:10px; padding:8px 10px; font-size:13px; }
+  .container { padding:12px; max-width:900px; margin:0 auto; }
+  .card { background:#fff; border-radius:14px; padding:14px; margin:10px 0; border:1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(0,0,0,.04);}
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .plant { font-weight:600; font-size:16px; display:flex; align-items:center; gap:8px; }
+  .star { font-size:18px; cursor:pointer; user-select:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { padding:6px 10px; border-radius:999px; font-size:13px; border:1px solid rgba(0,0,0,.06);}
+  .good { background:#ecfdf5; border-color:#a7f3d0; }    /* green */
+  .bad { background:#fef2f2; border-color:#fecaca; }     /* red */
+  .note { background:#fffbeb; border-color:#fde68a; }    /* yellow */
+  .notes { margin-top:10px; font-size:14px; color:#334155; }
+  .muted { color:#64748b; font-size:12px; }
+  footer { padding:18px; color:#475569; text-align:center; font-size:12px; }
+  button, label { color:#e2e8f0; }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; }
+  .pill { background:#0b1226; border:1px solid #1e293b; padding:8px 12px; border-radius:999px; font-size:13px; cursor:pointer; }
+  .pill.active { background:#1f2937; }
+  .count { margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Companion Planting</h1>
+  <div class="sub">A mobile-friendly guide for the garden • Christian & Vesper</div>
+  <div class="row">
+    <input id="q" type="search" placeholder="Search by plant (e.g., tomato, basil, peach)…" aria-label="Search by plant">
+  </div>
+  <div class="row filters">
+    <label class="toggle"><input id="showGood" type="checkbox" checked> Show good companions</label>
+    <label class="toggle"><input id="showBad" type="checkbox" checked> Show bad companions</label>
+    <span class="pill" id="favOnly">★ Favorites only</span>
+  </div>
+  <div class="sub count" id="count"></div>
+</header>
+
+<div class="container" id="list"></div>
+
+<footer>
+  <div class="small">Tip: Tap a plant name to copy it. Star plants to save as favorites. Use filters to focus.</div>
+</footer>
+
+<script>
+// Register service worker for installability/offline
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+  });
+}
+
+// Data
+const DATA = [
+  {"Plant":"Corn","Good":"Beans, Cucumbers, Peas, Pumpkins, Squash, Sunflowers","Bad":"Tomatoes","Notes":"Beans fix nitrogen which corn needs; sunflowers provide shade; avoid planting near tomatoes."},
+  {"Plant":"Tomato","Good":"Basil, Carrots, Onions, Lettuce, Marigolds, Parsley","Bad":"Corn, Potatoes","Notes":"Basil improves flavor; marigolds deter pests; avoid corn and potatoes due to pest overlap."},
+  {"Plant":"Carrot","Good":"Tomatoes, Onions, Leeks, Lettuce, Chives, Rosemary","Bad":"Dill, Parsnips","Notes":"Onions deter carrot flies; avoid dill which can stunt growth."},
+  {"Plant":"Peach","Good":"Strawberries, Chives, Garlic, Onions","Bad":"Tomatoes, Potatoes","Notes":"Garlic and onions deter borers; avoid solanaceae plants to reduce disease risk."},
+  {"Plant":"Beans","Good":"Corn, Cucumbers, Peas, Radishes, Strawberries","Bad":"Onions, Garlic","Notes":"Radishes deter beetles; avoid onions and garlic which stunt growth."},
+  {"Plant":"Cabbage","Good":"Beets, Celery, Onions, Potatoes","Bad":"Strawberries, Tomatoes","Notes":"Onions deter cabbage worms; avoid strawberries and tomatoes due to pest attraction."},
+  {"Plant":"Potato","Good":"Beans, Corn, Cabbage, Horseradish","Bad":"Tomatoes, Cucumbers","Notes":"Beans deter beetles; avoid tomatoes due to blight risk."},
+  {"Plant":"Cucumber","Good":"Corn, Beans, Peas, Lettuce, Radishes, Dill","Bad":"Potatoes, Sage","Notes":"Dill deters cucumber beetles; avoid potatoes and sage which stunt growth."},
+  {"Plant":"Lettuce","Good":"Carrots, Cucumbers, Radishes, Beets, Onions, Strawberries","Bad":"Parsley","Notes":"Radishes and carrots deter pests; avoid parsley which can compete for space."},
+  {"Plant":"Onion","Good":"Carrots, Beets, Lettuce, Cabbage, Tomatoes, Peppers","Bad":"Peas, Beans","Notes":"Deters pests for many crops; avoid peas and beans which compete for nutrients."},
+  {"Plant":"Garlic","Good":"Tomatoes, Peppers, Carrots, Beets, Cabbage, Lettuce","Bad":"Beans, Peas","Notes":"Repels many insect pests; avoid beans and peas which can inhibit growth."},
+  {"Plant":"Spinach","Good":"Strawberries, Peas, Radishes, Carrots, Onions","Bad":"Potatoes","Notes":"Thrives with shade from taller plants; avoid potatoes."},
+  {"Plant":"Radish","Good":"Cucumbers, Lettuce, Peas, Spinach, Beans","Bad":"Hyssop","Notes":"Deters cucumber beetles; avoid hyssop."},
+  {"Plant":"Beet","Good":"Onions, Lettuce, Cabbage, Radishes, Mint","Bad":"Pole Beans","Notes":"Onions deter pests; avoid pole beans which inhibit growth."},
+  {"Plant":"Pepper (Bell/Chili)","Good":"Basil, Onions, Spinach, Carrots, Oregano","Bad":"Beans","Notes":"Basil enhances flavor; avoid beans which can inhibit growth."},
+  {"Plant":"Zucchini","Good":"Corn, Beans, Nasturtiums, Marigolds","Bad":"Potatoes","Notes":"Marigolds deter pests; avoid potatoes."},
+  {"Plant":"Pumpkin","Good":"Corn, Beans, Radishes, Nasturtiums, Marigolds","Bad":"Potatoes","Notes":"Marigolds deter pests; avoid potatoes."},
+  {"Plant":"Broccoli","Good":"Celery, Beets, Onions, Potatoes, Dill","Bad":"Tomatoes, Strawberries","Notes":"Dill attracts beneficial insects; avoid tomatoes and strawberries."},
+  {"Plant":"Cauliflower","Good":"Celery, Beets, Onions, Potatoes","Bad":"Tomatoes, Strawberries","Notes":"Dill attracts beneficial insects; avoid tomatoes and strawberries."},
+  {"Plant":"Celery","Good":"Leeks, Onions, Spinach, Tomatoes","Bad":"Corn","Notes":"Tomatoes provide shade; avoid corn which attracts pests."},
+  {"Plant":"Strawberry","Good":"Spinach, Lettuce, Onions, Beans, Thyme","Bad":"Cabbage, Brussels Sprouts","Notes":"Thyme deters pests; avoid cabbage family."},
+  {"Plant":"Basil","Good":"Tomatoes, Peppers, Oregano, Marigolds","Bad":"Rue","Notes":"Marigolds deter pests; avoid rue."},
+  {"Plant":"Rosemary","Good":"Cabbage, Beans, Carrots, Sage","Bad":"Carrots","Notes":"Deters cabbage moth; avoid carrots."},
+  {"Plant":"Thyme","Good":"Cabbage, Beans, Rosemary","Bad":"Basil","Notes":"Drought tolerant; avoid basil which prefers moist soil."}
+];
+
+// Favorites persistence
+const FKEY = 'companion-favorites-v1';
+let favorites = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]'));
+
+// UI elements
+const input = document.getElementById('q');
+const count = document.getElementById('count');
+const listEl = document.getElementById('list');
+const favOnlyBtn = document.getElementById('favOnly');
+const showGood = document.getElementById('showGood');
+const showBad = document.getElementById('showBad');
+
+favOnlyBtn.addEventListener('click', () => {
+  favOnlyBtn.classList.toggle('active');
+  render(applyFilters());
+});
+
+[input, showGood, showBad].forEach(el => el.addEventListener('input', () => render(applyFilters())));
+
+// Helpers
+function chip(text, cls) { return `<span class="chip ${cls}">${text}</span>`; }
+function formatList(csv, cls, visible=true) {
+  if (!csv || !visible) return '';
+  return csv.split(',').map(x => x.trim()).filter(Boolean).map(x => chip(x, cls)).join('');
+}
+function starFor(plant) {
+  const on = favorites.has(plant);
+  return `<span class="star" role="button" aria-label="favorite ${plant}" data-plant="${plant}">${on ? '★' : '☆'}</span>`;
+}
+function applyFilters() {
+  const q = input.value.toLowerCase().trim();
+  const favOnly = favOnlyBtn.classList.contains('active');
+  let items = DATA.filter(it => 
+    (!q || it.Plant.toLowerCase().includes(q) || (it.Good && it.Good.toLowerCase().includes(q)) || (it.Bad && it.Bad.toLowerCase().includes(q))) &&
+    (!favOnly || favorites.has(it.Plant))
+  );
+  // sort: favorites first, then alpha
+  items.sort((a,b) => (favorites.has(b.Plant) - favorites.has(a.Plant)) || a.Plant.localeCompare(b.Plant));
+  return items;
+}
+function render(items) {
+  const showGoodVal = showGood.checked;
+  const showBadVal = showBad.checked;
+  listEl.innerHTML = items.map(it => `
+    <div class="card">
+      <div class="top">
+        <div class="plant" onclick="navigator.clipboard && navigator.clipboard.writeText('${it.Plant}')">${it.Plant}</div>
+        ${starFor(it.Plant)}
+      </div>
+      <div class="chips">${formatList(it.Good, 'good', showGoodVal)}</div>
+      <div class="chips">${formatList(it.Bad, 'bad', showBadVal)}</div>
+      <div class="notes note chip">${it.Notes}</div>
+    </div>
+  `).join('');
+  count.textContent = items.length + " plants" + (favorites.size ? ` • ${favorites.size} ★ favorites` : '');
+
+  // attach star handlers
+  listEl.querySelectorAll('.star').forEach(el => {
+    el.addEventListener('click', (e) => {
+      const plant = e.currentTarget.getAttribute('data-plant');
+      if (favorites.has(plant)) favorites.delete(plant); else favorites.add(plant);
+      localStorage.setItem(FKEY, JSON.stringify(Array.from(favorites)));
+      render(applyFilters());
+    });
+  });
+}
+
+// initial render
+render(applyFilters());
+</script>
+</body>
+</html>
